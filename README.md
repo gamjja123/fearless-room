@@ -3,7 +3,7 @@
 > **Scout smarter. Draft sharper.** A Fearless-Draft-ready opponent scouting board, draft room and live win-probability model for League of Legends coaches — built on the official GRID esports data (2025–2026).
 
 **Live demo:** https://gamjja123.github.io/fearless-room/
-**Demo video (≤3 min, YouTube):** https://youtu.be/VIDEO_ID
+**Demo video (≤3 min, YouTube):** https://youtu.be/6ufr0SOhiFM
 **Hackathon:** Cloud9 × JetBrains: Sky's The Limit Hackathon 2026 — **Category 2 (LoL): Macro Scouting & Draft Management System**
 
 ---
