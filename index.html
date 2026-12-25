@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fearless Room — LoL draft intelligence for coaches</title>
+  <meta name="description" content="Fearless-Draft-ready opponent scouting, draft room and live win probability for League of Legends coaches. Built with GRID official esports data (2025–2026)." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">FR</div>
+      <div class="brand-text">
+        <h1>Fearless Room</h1>
+        <p>LoL draft intelligence for coaches · GRID 2025–2026</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab active" role="tab" data-tab="scout" aria-selected="true">Opponent Scout</button>
+      <button class="tab" role="tab" data-tab="draft" aria-selected="false">Draft Room</button>
+      <button class="tab" role="tab" data-tab="method" aria-selected="false">Methodology</button>
+    </nav>
+    <div class="data-badge" id="dataBadge">Loading data…</div>
+  </header>
+
+  <main>
+    <!-- ================= SCOUT ================= -->
+    <section class="tab-pane active" id="pane-scout" role="tabpanel">
+      <div class="scout-head card">
+        <div class="scout-team">
+          <label class="lbl" for="scoutTeam">Scout team</label>
+          <select id="scoutTeam" class="select big"></select>
+          <div class="team-facts" id="scoutTeamFacts"></div>
+        </div>
+        <div class="filters">
+          <div class="filter-group">
+            <span class="lbl">Season</span>
+            <div class="seg" id="fSeason" role="group">
+              <button data-v="all" class="on">All</button><button data-v="2025">2025</button><button data-v="2026">2026</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="lbl">Draft order</span>
+            <div class="seg" id="fOrder" role="group">
+              <button data-v="all" class="on">All</button><button data-v="first">First pick</button><button data-v="second">Second pick</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="lbl">Game in series</span>
+            <div class="seg" id="fBucket" role="group">
+              <button data-v="all" class="on">All</button><button data-v="G1">G1</button><button data-v="G2">G2</button><button data-v="G3+">G3+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpis" id="scoutKpis"></div>
+
+      <div class="scout-grid">
+        <div class="card table-card">
+          <div class="card-head">
+            <div>
+              <h2>Champion book</h2>
+              <p class="sub" id="scoutScope"></p>
+            </div>
+            <div class="table-tools">
+              <input type="search" id="champSearch" class="search" placeholder="Search champion…" aria-label="Search champion" />
+              <button class="btn ghost small" id="toggleRows">Show all</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="champ-table" id="scoutTable">
+              <thead>
+                <tr>
+                  <th>Champion</th>
+                  <th class="num">Picks</th>
+                  <th class="num">Pick %</th>
+                  <th class="num">W–L</th>
+                  <th class="num">Win %</th>
+                  <th class="num" title="Bans made by this team">Banned by them</th>
+                  <th class="num" title="Times opponents banned it against this team">Banned vs them</th>
+                  <th class="num" title="Picks + bans by them + bans against them, divided by games">Presence</th>
+                  <th class="num" title="Average pick order inside the team's 10 picks">Avg slot</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="side-col">
+          <div class="card">
+            <h2>Ban targets <span class="tag">what they pick</span></h2>
+            <ol class="rank-list" id="scoutBanTargets"></ol>
+          </div>
+          <div class="card">
+            <h2>Respect bans <span class="tag">what opponents ban against them</span></h2>
+            <ol class="rank-list" id="scoutRespectBans"></ol>
+          </div>
+          <div class="card">
+            <h2>First Selection <span class="tag">2026 · G2+</span></h2>
+            <div id="scoutFirstSelection"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scout-lower">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Fearless shift</h2>
+              <p class="sub">Champions picked in earlier games are locked for the rest of the series — how does this team's pool change by game?</p>
+            </div>
+            <div class="seg small" id="fearlessSeason" role="group">
+              <button data-v="2026" class="on">2026</button><button data-v="2025">2025</button>
+            </div>
+          </div>
+          <div class="three-col" id="scoutFearless"></div>
+        </div>
+      </div>
+
+      <div class="scout-lower two-col">
+        <div class="card">
+          <h2>Macro fingerprint <span class="tag" id="macroSeasonTag">2026</span></h2>
+          <div class="obj-bars" id="scoutObjectives"></div>
+          <p class="sub">First-to-objective rate per game. Objective types come straight from GRID team states.</p>
+        </div>
+        <div class="card">
+          <h2>Recent games</h2>
+          <div class="recent" id="scoutRecent"></div>
+        </div>
+      </div>
+      <p class="footnote" id="scoutFootnote"></p>
+    </section>
+
+    <!-- ================= DRAFT ROOM ================= -->
+    <section class="tab-pane" id="pane-draft" role="tabpanel">
+      <div id="draftRoot"></div>
+    </section>
+
+    <!-- ================= METHODOLOGY ================= -->
+    <section class="tab-pane" id="pane-method" role="tabpanel">
+      <div id="methodRoot"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Fearless Room · built for the Cloud9 × JetBrains: Sky's The Limit Hackathon 2026 (Category 2 — LoL Macro Scouting &amp; Draft Management)</span>
+    <span>Match data: GRID · aggregated only (no raw GRID data is redistributed)</span>
+  </footer>
+
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fearless Room — engine tests</title>
+  <style>
+    body { font-family: ui-monospace, Menlo, Consolas, monospace; background: #0b1220; color: #dbe6f7; padding: 18px; }
+    h1 { font-size: 16px; }
+    .pass { color: #4fd18b; }
+    .fail { color: #ff5d73; font-weight: 700; }
+    li { margin: 2px 0; font-size: 12.5px; }
+    #summary { font-size: 15px; font-weight: 700; margin: 10px 0; }
+  </style>
+</head>
+<body>
+<h1>Fearless Room — engine tests (no DOM dependencies in js/engine.js)</h1>
+<div id="summary">running…</div>
+<ul id="list"></ul>
+<script type="module">
+import {
+  DRAFT_SEQUENCE, DRAFT_PATTERN, createStore, aggregateTeam, scoutRows, teamShare,
+  winProbability, createGame, applyAction, undoAction, actorOf, currentStepInfo,
+  unavailableChampions, pickedChampions, recommendations, likelyOpponentAction,
+  tendencySlice, resolveFirstSelection, remainingOptions, firstSelectionTendency,
+  buildMatchPlan, gameBucket, sigmoid, gameBucket as bucket,
+} from '../js/engine.js';
+
+const results = { passed: 0, failed: 0, failures: [] };
+const list = document.getElementById('list');
+function ok(cond, label) {
+  const li = document.createElement('li');
+  li.className = cond ? 'pass' : 'fail';
+  li.textContent = `${cond ? 'PASS' : 'FAIL'} — ${label}`;
+  list.appendChild(li);
+  if (cond) results.passed += 1;
+  else { results.failed += 1; results.failures.push(label); }
+}
+const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+
+// ---------------- draft sequence ----------------
+ok(DRAFT_SEQUENCE.length === 20, 'draft has 20 steps');
+ok(DRAFT_PATTERN === '10101010011001010110', 'pattern constant');
+ok(DRAFT_SEQUENCE.filter((s) => s.type === 'ban').length === 10, '10 bans');
+ok(DRAFT_SEQUENCE.filter((s) => s.type === 'pick').length === 10, '10 picks');
+ok(DRAFT_SEQUENCE[0].type === 'ban' && DRAFT_SEQUENCE[0].side === 'FP', 'step 1 = FP ban');
+ok(DRAFT_SEQUENCE[6].type === 'pick' && DRAFT_SEQUENCE[6].side === 'FP' && DRAFT_SEQUENCE[6].pickIndex === 1, 'step 7 = FP first pick');
+ok(DRAFT_SEQUENCE[11].pickIndex === 6 && DRAFT_SEQUENCE[11].side === 'SP', 'step 12 = SP pick 6');
+ok(DRAFT_SEQUENCE[16].type === 'pick' && DRAFT_SEQUENCE[16].side === 'SP' && DRAFT_SEQUENCE[16].pickIndex === 7, 'step 17 = SP pick 7');
+ok(DRAFT_SEQUENCE[19].side === 'SP' && DRAFT_SEQUENCE[19].pickIndex === 10, 'step 20 = SP pick 10');
+ok([...new Set(DRAFT_SEQUENCE.filter((s) => s.type === 'pick').map((s) => s.pickIndex))].length === 10, 'pick indexes 1..10 unique');
+ok(DRAFT_SEQUENCE.filter((s) => s.side === 'FP').length === 10, 'each side acts 10 times');
+ok(gameBucket(1) === 'G1' && gameBucket(2) === 'G2' && gameBucket(3) === 'G3+' && bucket(5) === 'G3+', 'game buckets');
+ok(close(sigmoid(0), 0.5), 'sigmoid(0) = 0.5');
+
+// ---------------- synthetic store ----------------
+const data = {
+  champions: [{ name: 'Alpha' }, { name: 'Bravo' }, { name: 'Charlie' }, { name: 'Delta' }, { name: 'Echo' }],
+  teams: [
+    { id: 'T1', name: 'Us', league: 'LCS', elo: 1600, seasons: { 2026: { games: 4, wins: 2 } }, firstSelection: { n: 4, pickOrder: 3, side: 1, blue: 0, red: 1 }, recent: [] },
+    { id: 'T2', name: 'Them', league: 'LCS', elo: 1500, seasons: { 2026: { games: 4, wins: 2 } }, firstSelection: { n: 2, pickOrder: 0, side: 2, blue: 1, red: 1 }, recent: [] },
+  ],
+  cells: {
+    T1: {
+      '2026|first|G1': [2, 1, [[0, 2, 1, 0, 0, 3, 1], [1, 1, 1, 1, 0, 7, 0]]],
+      '2026|second|G1': [1, 1, [[2, 1, 1, 0, 1, 5, 0]]],
+      '2026|first|G2': [1, 0, [[0, 1, 0, 0, 0, 1, 1]]],
+    },
+    T2: {
+      '2026|first|G1': [2, 1, [[1, 2, 1, 0, 0, 4, 2], [3, 1, 0, 1, 0, 6, 0]]],
+      '2026|second|G1': [2, 1, [[4, 2, 1, 0, 1, 9, 0]]],
+    },
+  },
+  model: { intercept: -0.03, coef: { eloDiff: 2.5, blueSign: 0.16, comfortDiff: 1.26 } },
+};
+const store = createStore(data);
+
+ok(store.champIdx.get('Charlie') === 2, 'champIdx map');
+ok(close(teamShare(store, 'T1', 'Alpha'), 3 / 4), 'team share = picks / games');
+ok(close(teamShare(store, 'T2', 'Echo'), 2 / 4), 'team share 2');
+ok(teamShare(store, 'T1', 'Echo') === 0, 'unknown pick share 0');
+ok(teamShare(store, 'T1', 'Zzz') === 0, 'unknown champion share 0');
+
+const aggAll = aggregateTeam(store, 'T1', {});
+ok(aggAll.games === 4 && aggAll.wins === 2, 'aggregate all seasons/orders/buckets');
+const aggFirstG1 = aggregateTeam(store, 'T1', { season: '2026', order: 'first', bucket: 'G1' });
+ok(aggFirstG1.games === 2 && aggFirstG1.wins === 1, 'aggregate filter slice');
+const alpha = aggFirstG1.champs.find((c) => c.idx === 0);
+ok(alpha.picks === 2 && alpha.wins === 1 && alpha.bansFor === 0 && alpha.bansAgainst === 0 && alpha.sumSlot === 3 && alpha.early === 1, 'aggregate champion row');
+const rows = scoutRows(store, aggFirstG1);
+ok(rows[0].name === 'Alpha', 'scoutRows sorted by presence');
+ok(close(rows[0].pickRate, 1) && close(rows[0].winRate, 0.5) && close(rows[0].avgSlot, 1.5), 'scoutRows rates');
+ok(rows[1].name === 'Bravo' && close(rows[1].banRate, 0.5), 'scoutRows ban rate');
+
+// ---------------- game flow ----------------
+const g1 = createGame(1, 'T1', 'T1', ['T1', 'T2']);
+ok(actorOf(g1) === 'T1' && currentStepInfo(g1).type === 'ban', 'step 1 actor is FP (T1, ban)');
+let g = g1;
+g = applyAction(g, 'Echo');
+ok(g.step === 1 && g.actions[0].champ === 'Echo' && g.actions[0].type === 'ban', 'apply ban');
+ok(actorOf(g) === 'T2', 'step 2 actor is SP');
+g = applyAction(g, 'Delta');
+const blocked = unavailableChampions(g, new Set());
+ok(blocked.has('Echo') && blocked.has('Delta'), 'unavailable includes this game bans');
+ok(unavailableChampions(g, new Set(['Alpha'])).has('Alpha'), 'unavailable includes fearless locks');
+const gUndo = undoAction(g);
+ok(gUndo.step === 1 && gUndo.actions[1] === null, 'undo clears the last action');
+ok(undoAction(g1).step === 0, 'undo at step 0 is a no-op');
+
+// full game: fill 20 steps
+let game = createGame(1, 'T1', 'T1', ['T1', 'T2']);
+const pool = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
+let i = 0;
+while (game.step < 20) {
+  const avail = pool.filter((c) => !unavailableChampions(game, new Set()).has(c));
+  game = applyAction(game, avail[i % avail.length]);
+  i += 1;
+}
+const picks = pickedChampions(game.actions);
+ok(game.step === 20 && picks.length === 10, 'complete game has 10 picks');
+ok(currentStepInfo(game) === null, 'no current step after step 20');
+ok(applyAction(game, 'Alpha') === null, 'cannot act after step 20');
+
+// ---------------- win probability ----------------
+// T1 (FP) is blue, elo 1600 vs 1500; no picks yet
+const empty = createGame(1, 'T1', 'T1', ['T1', 'T2']);
+let wp = winProbability(store, empty, 'T1');
+const expectedLogit = -0.03 + 2.5 * ((1600 - 1500) / 400) + 0.16 * 1 + 0;
+ok(close(wp.logit, expectedLogit), 'winProbability logit = intercept + elo + blue');
+ok(close(wp.pOur, sigmoid(expectedLogit)) && close(wp.pOur, wp.pOurPrior), 'no picks -> prior equals live');
+// T1 bans Echo (not a pick -> no comfort change)
+const afterBan = applyAction(empty, 'Echo');
+ok(close(winProbability(store, afterBan, 'T1').logit, expectedLogit), 'bans do not move the comfort term');
+// T1 picks Alpha later in the draft: simulate a pick by FP
+const pickGame = createGame(1, 'T1', 'T1', ['T1', 'T2']);
+pickGame.actions[6] = { seq: 7, type: 'pick', champ: 'Alpha', teamId: 'T1', side: 'FP', pickIndex: 1 };
+pickGame.step = 7;
+wp = winProbability(store, pickGame, 'T1');
+ok(close(wp.comfortDiff, 3 / 4), 'FP pick adds the FP team share to comfort');
+ok(close(wp.logit, expectedLogit + 1.26 * (3 / 4)), 'FP pick comfort term');
+ok(winProbability(store, pickGame, 'T2').pOur === 1 - wp.pOur, 'opponent probability complements');
+// blue sign flips when FP is red
+const redFP = createGame(1, 'T1', 'T2', ['T1', 'T2']);
+wp = winProbability(store, redFP, 'T1');
+ok(close(wp.logit, -0.03 + 2.5 * 0.25 - 0.16), 'red FP blueSign = -1');
+
+// ---------------- first selection resolver ----------------
+let res = resolveFirstSelection('T1', 'T2', 'us', 'pick', 'blue');
+ok(res.fpTeamId === 'T1' && res.blueTeamId === 'T2', 'holder takes first pick; opponent chooses blue');
+res = resolveFirstSelection('T1', 'T2', 'us', 'pick', 'red');
+ok(res.fpTeamId === 'T1' && res.blueTeamId === 'T1', 'holder takes first pick, opponent chooses red');
+res = resolveFirstSelection('T1', 'T2', 'us', 'blue', 'first');
+ok(res.fpTeamId === 'T2' && res.blueTeamId === 'T1', 'holder takes blue; opponent chooses first pick');
+res = resolveFirstSelection('T1', 'T2', 'us', 'red', 'second');
+ok(res.fpTeamId === 'T1' && res.blueTeamId === 'T2', 'holder takes red; opponent chooses second pick');
+res = resolveFirstSelection('T1', 'T2', 'them', 'pick', 'blue');
+ok(res.fpTeamId === 'T2' && res.blueTeamId === 'T1', 'opponent holder takes first pick');
+res = resolveFirstSelection('T1', 'T2', 'them', 'red', 'first');
+ok(res.fpTeamId === 'T1' && res.blueTeamId === 'T1', 'opponent holder takes red (we get blue), we take first pick');
+ok(remainingOptions('pick').join() === 'blue,red' && remainingOptions('blue').join() === 'first,second', 'remaining options');
+
+const tendUs = firstSelectionTendency(store, 'T1');
+ok(tendUs.n === 4 && close(tendUs.pickRate, 0.75) && tendUs.top === 'pick', 'T1 FS tendency -> first pick');
+const tendThem = firstSelectionTendency(store, 'T2');
+ok(tendThem.top === 'blue' || tendThem.top === 'red', 'T2 FS tendency -> a side');
+ok(firstSelectionTendency(store, 'missing').n === 0, 'unknown team has no FS sample');
+
+// ---------------- tendency slice + recommendations ----------------
+const g2 = createGame(2, 'T1', 'T1', ['T1', 'T2']);
+const slice = tendencySlice(store, 'T2', g2);
+ok(slice.agg.games > 0 && slice.rows.length > 0, 'tendency slice returns rows');
+ok(slice.rows[0].name === 'Bravo' || slice.rows[0].name === 'Echo', 'top tendency row is one of the most-picked');
+const recs = recommendations(store, g2, new Set(['Alpha']), 'T1', 10);
+ok(recs.length > 0 && !recs.some((r) => r.champ === 'Alpha'), 'recommendations exclude locked champions');
+ok(recs.every((r) => typeof r.score === 'number'), 'recommendations have scores');
+const g2Full = createGame(2, 'T2', 'T1', ['T1', 'T2']); // opponent is FP; our turn is a ban at step 2
+const recsBan = recommendations(store, g2Full, new Set(), 'T1', 10);
+ok(recsBan.length > 0, 'recommendations during opponent-first game');
+const likely = likelyOpponentAction(store, g2Full, new Set(), 'T1');
+ok(likely !== null && typeof likely === 'string', 'likely opponent action');
+ok(likelyOpponentAction(store, g2, new Set(), 'T1') === null, 'no opponent action on our turn');
+
+// ---------------- match plan export ----------------
+const series = {
+  ourTeamId: 'T1', oppTeamId: 'T2', format: 'Bo3', phase: 'seriesOver', wins: { us: 1, them: 0 },
+  games: [{ ...game, winner: 'T1', winProb: 0.61, number: 1 }],
+};
+const md = buildMatchPlan(store, series);
+ok(md.includes('Match Plan') && md.includes('Us') && md.includes('Them') && md.includes('Game 1'), 'match plan markdown');
+ok(md.includes('Winner: Us') && md.includes('61.0%'), 'match plan includes winner and win prob');
+
+// ---------------- real shipped data ----------------
+try {
+  const resp = await fetch('../data/app-data.json');
+  const real = await resp.json();
+  const realStore = createStore(real);
+  ok(real.meta.draftGameCount === 1683 && real.meta.gameCount === 1697, 'shipped data meta counts');
+  ok(real.champions.length === 156 && real.teams.length === 44, 'shipped data team/champion counts');
+  const c9 = realStore.teamByName.get('Cloud9 Kia');
+  ok(!!c9 && c9.id === '47351', 'Cloud9 Kia present');
+  const c9agg = aggregateTeam(realStore, '47351', {});
+  ok(c9agg.games === 142 && c9agg.wins === 90, 'Cloud9 Kia 142 draft games, 90 wins');
+  const c9fs = firstSelectionTendency(realStore, '47351');
+  const c9raw = c9.firstSelection;
+  ok(c9fs.n === 23 && c9raw.pickOrder === 17 && c9raw.side === 6 && c9fs.redRate === 1, 'C9 First Selection tendency 17/23 and red 6/6');
+  const c9g1 = aggregateTeam(realStore, '47351', { season: '2026', order: 'first', bucket: 'G1' });
+  ok(c9g1.games > 0, 'C9 2026 first-pick G1 slice exists');
+  // every team's cell rows reference valid champion indexes
+  let badIdx = 0;
+  for (const cells of Object.values(real.cells)) {
+    for (const cell of Object.values(cells)) {
+      for (const row of cell[2]) if (row[0] < 0 || row[0] >= real.champions.length) badIdx += 1;
+    }
+  }
+  ok(badIdx === 0, 'all cube champion indexes valid');
+  // draft-game totals across teams = 10 picks each
+  let totalPicks = 0;
+  for (const cells of Object.values(real.cells)) for (const cell of Object.values(cells)) for (const row of cell[2]) totalPicks += row[1];
+  ok(totalPicks === 10 * real.meta.draftGameCount, 'cube picks = 10 x draft games');
+  // win model formula from the shipped coefficients reproduces sigmoid at zero features
+  const m = real.model;
+  ok(close(sigmoid(m.intercept), 1 / (1 + Math.exp(-m.intercept))), 'model intercept usable');
+  ok(typeof m.coef.eloDiff === 'number' && m.coef.comfortDiff > 0, 'model coefficients present');
+} catch (err) {
+  ok(false, `real data fetch failed: ${err.message}`);
+}
+
+document.getElementById('summary').innerHTML =
+  `<span class="${results.failed ? 'fail' : 'pass'}">${results.passed} passed, ${results.failed} failed</span>`;
+window.__testResults = results;
+</script>
+</body>
+</html>

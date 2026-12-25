@@ -1,0 +1,159 @@
+{
+ "total": 278,
+ "severity": {
+  "WARNING": 113,
+  "ERROR": 10,
+  "WEAK WARNING": 133,
+  "GRAMMAR_ERROR": 13,
+  "STYLE_SUGGESTION": 9
+ },
+ "byInspection": [
+  [
+   "JSUnresolvedReference",
+   74
+  ],
+  [
+   "CssUnusedSymbol",
+   44
+  ],
+  [
+   "CssNonIntegerLengthInPixels",
+   35
+  ],
+  [
+   "CssNoGenericFontName",
+   29
+  ],
+  [
+   "GrazieInspection",
+   13
+  ],
+  [
+   "GrazieStyle",
+   9
+  ],
+  [
+   "PyTypeHintsInspection",
+   9
+  ],
+  [
+   "CssInvalidHtmlTagReference",
+   8
+  ],
+  [
+   "CssInvalidPseudoSelector",
+   8
+  ],
+  [
+   "HtmlUnknownAttribute",
+   8
+  ],
+  [
+   "PyShadowingNamesInspection",
+   7
+  ],
+  [
+   "DuplicatedCode",
+   6
+  ],
+  [
+   "MarkdownIncorrectTableFormatting",
+   5
+  ],
+  [
+   "PyInterpreterInspection",
+   5
+  ],
+  [
+   "JSUnusedLocalSymbols",
+   4
+  ],
+  [
+   "JSCheckFunctionSignatures",
+   3
+  ],
+  [
+   "CssInvalidPropertyValue",
+   2
+  ],
+  [
+   "ES6UnusedImports",
+   2
+  ],
+  [
+   "JSCommentMatchesSignature",
+   2
+  ],
+  [
+   "PointlessArithmeticExpressionJS",
+   2
+  ],
+  [
+   "PyInconsistentReturnsInspection",
+   2
+  ],
+  [
+   "PyUnusedLocalInspection",
+   1
+  ]
+ ],
+ "byFile": [
+  [
+   "styles.css",
+   105
+  ],
+  [
+   "js/ui.js",
+   77
+  ],
+  [
+   "js/ui-draft.js",
+   24
+  ],
+  [
+   "scripts/build_dataset.py",
+   18
+  ],
+  [
+   "tests/test.html",
+   14
+  ],
+  [
+   "js/engine.js",
+   9
+  ],
+  [
+   "docs/METHODOLOGY.md",
+   7
+  ],
+  [
+   "scripts/extract_series.py",
+   7
+  ],
+  [
+   "tests/ui_smoke.py",
+   5
+  ],
+  [
+   "README.md",
+   5
+  ],
+  [
+   "tests/test_pipeline.py",
+   3
+  ],
+  [
+   "js/util.js",
+   2
+  ],
+  [
+   "tests/run_engine_tests.py",
+   2
+  ]
+ ],
+ "run": {
+  "tool": "PyCharm Community Edition 2025.3 (PY-253.28294.336)",
+  "command": "bin/inspect.sh <project> docs/jetbrains/fearless-room-inspections.xml <out> -format json -v2",
+  "profile": "docs/jetbrains/fearless-room-inspections.xml"
+ }
+}
